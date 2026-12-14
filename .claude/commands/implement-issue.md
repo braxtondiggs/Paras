@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(gh *), Bash(git remote*), mcp__github__get_issue, Read, Glob, Grep, EnterPlanMode
+allowed-tools: mcp__forgejo__issue__get_by_index, mcp__forgejo__issue__comment_list, Bash(curl *), Bash(git remote*), Read, Glob, Grep, EnterPlanMode
 argument-hint: <issue-number> [--owner <owner>] [--repo <repo>]
 description: Read a GitHub issue with comments and create an implementation plan
 ---
@@ -19,19 +19,14 @@ Read a GitHub issue by number, gather all context including comments, then enter
 
 ## Step 1: Parse Arguments and Detect Repository
 
-Extract the issue number from arguments. If `--owner` and `--repo` are not provided, detect from git remote:
-
-```bash
-# Parse owner/repo from git remote URL
-# Handles both SSH (git@github.com:owner/repo.git) and HTTPS (https://github.com/owner/repo.git)
-git remote get-url origin | sed -E 's/.*[:/]([^/]+)\/([^/.]+)(\.git)?$/\1 \2/'
-```
+Extract the issue number from arguments. The repository is `braxton/Paras` on Forgejo (https://git.braxt.in);
+there is no GitHub remote, so never use `gh`. If `--owner` and `--repo` are given, use them instead.
 
 **Required**: Issue number (first positional argument or the number in arguments)
 
 ## Step 2: Fetch Issue Details
 
-Use the GitHub MCP tool `mcp__github__get_issue` to retrieve:
+Use `mcp__forgejo__issue__get_by_index` (owner `braxton`, repo `Paras`) to retrieve:
 
 - Issue title
 - Issue body/description
@@ -44,11 +39,16 @@ Use the GitHub MCP tool `mcp__github__get_issue` to retrieve:
 
 Fetch every comment on the issue — do NOT skip any. Every comment may contain requirements, constraints, or decisions that must be reflected in the implementation.
 
+Use `mcp__forgejo__issue__comment_list` (owner `braxton`, repo `Paras`). If it truncates, page through the REST API
+with the same token:
+
 ```bash
-gh api repos/{owner}/{repo}/issues/{issue_number}/comments --paginate --jq '.[] | "---\n**@\(.user.login)** commented on \(.created_at):\n\n\(.body)\n"'
+curl -sS -H "Authorization: token $FORGEJO_TOKEN_MCP" \
+  "https://git.braxt.in/api/v1/repos/braxton/Paras/issues/{issue_number}/comments?page=1&limit=50" \
+  | jq -r '.[] | "---\n**@\(.user.login)** commented on \(.created_at):\n\n\(.body)\n"'
 ```
 
-**IMPORTANT**: Use `--paginate` to ensure all comments are retrieved, not just the first page.
+**IMPORTANT**: Keep requesting pages until one comes back empty so no comment is missed.
 
 ## Step 4: Analyze and Summarize
 
@@ -150,7 +150,7 @@ Entering plan mode for detailed implementation design...
 
 **Issue not found**: "Error: Issue #{number} not found in {owner}/{repo}. Verify the issue number and repository."
 
-**No access**: "Error: Unable to access {owner}/{repo}. Check your GitHub authentication with: gh auth status"
+**No access**: "Error: Unable to access {owner}/{repo}. Check that FORGEJO_TOKEN_MCP is set and the Forgejo MCP server is connected."
 
 **No issue number provided**: "Error: Please provide an issue number. Usage: /implement-issue 123"
 
@@ -164,18 +164,10 @@ Entering plan mode for detailed implementation design...
 
 Reads issue #42 from the current repository and plans implementation.
 
-### Example 2: Specific Repository
+### Example 2: With Issue URL
 
 ```
-/implement-issue 123 --owner anthropics --repo claude-code
-```
-
-Reads issue #123 from anthropics/claude-code repository.
-
-### Example 3: With Issue URL
-
-```
-/implement-issue https://github.com/owner/repo/issues/456
+/implement-issue https://git.braxt.in/braxton/Paras/issues/456
 ```
 
 Parses the URL to extract owner, repo, and issue number.

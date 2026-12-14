@@ -27,9 +27,8 @@ export function getFormattedDateID(action: 'today' | 'nextDay'): string {
  * Parse ASP date ID to a standardized date
  */
 export function parseASPDate(dateId: string): Date {
-  return dayjs(dateId, 'YYYYMMDD')
-    .startOf('day')
-    .add(5, 'hours') // EST/EDT offset
+  return dayjs.utc(dateId, 'YYYYMMDD')
+    .add(5, 'hours') // matches the 05:00Z the feed collection has always stored
     .toDate();
 }
 
@@ -75,6 +74,13 @@ export function isCustomNotificationActive(customTime: string): boolean {
  */
 export function getNYCDate(): dayjs.Dayjs {
   return dayjs().tz(NYC_TIMEZONE);
+}
+
+/**
+ * Get the NYC hour of a time (default now) in the 'H:00' form of NotificationType, e.g. '9:00'
+ */
+export function getNYCHour(time?: string): string {
+  return dayjs(time).tz(NYC_TIMEZONE).format('H:00');
 }
 
 /**

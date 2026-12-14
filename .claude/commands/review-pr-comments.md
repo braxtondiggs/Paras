@@ -1,95 +1,75 @@
 ---
-allowed-tools: Bash(gh *), Bash(git *), Read, Glob, Grep, Edit, Write, EnterPlanMode
-argument-hint: <pr-number> [--bot <bot-name>] [--apply]
+allowed-tools: mcp__forgejo__pull_request__get, mcp__forgejo__pull_request__list_reviews, mcp__forgejo__pull_request__get_review_comments, mcp__forgejo__issue__comment_list, Bash(curl *), Bash(git *), Bash(jq *), Read, Glob, Grep, Edit, Write, EnterPlanMode
+argument-hint: <pr-number> [--bot <username>] [--apply]
 description: Review AI bot comments on a PR, evaluate their merit, and optionally implement worthwhile suggestions
 ---
 
 # Review AI Bot PR Comments
 
-Review and triage AI bot suggestions on PR: $ARGUMENTS
+Review and triage the reviewer bot's findings on `braxton/Paras` PR: $ARGUMENTS
 
 ## Current State
 
-- Repository: !`gh repo view --json nameWithOwner -q .nameWithOwner`
+- Repository: `braxton/Paras` on Forgejo (https://git.braxt.in); there is no GitHub remote, so never use `gh`.
 - Current branch: !`git branch --show-current`
-- Default branch: !`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`
+- Base branch for PRs: `dev` (`master` is the release branch)
 
 ## Task
 
-Fetch AI code review bot comments from a GitHub PR, evaluate each suggestion against the actual codebase, and present a
+Fetch the reviewer bot's review(s) on a Forgejo PR, evaluate each finding against the actual codebase, and present a
 prioritized assessment. Optionally apply the worthwhile changes.
 
 ### 1. Parse Arguments
 
 - **Required**: PR number (first positional argument)
-- **Optional**: `--bot <name>` — filter to a specific bot (default: auto-detect common bots)
+- **Optional**: `--bot <username>` — only this reviewer's reviews (default: `agent-bot`)
 - **Optional**: `--apply` — after review, implement the approved suggestions
 
-Common AI review bots to look for:
+The reviewer is `scripts/pr-review.sh`, run by `.forgejo/workflows/pr-review.yml`. It posts one **review** per run as
+the `agent-bot` account with the body `🤖 **Claude review** (<model>) — verdict: \`<verdict>\`, <n> finding(s)` followed
+by a summary. Findings are either inline review comments prefixed `[HIGH]`, `[MEDIUM]` or `[LOW]`, or, when inline
+placement failed, bullet lines in the review body of the form `` - `path:line` [SEVERITY] text ``. It never posts plain
+issue comments. Humans (`braxton`) may also leave reviews or comments; list them separately and do not treat them as bot
+findings.
 
-- `claude[bot]` (Anthropic Claude code review)
-- `gemini-code-assist[bot]` / `google-gemini-code-assist`
-- `github-actions[bot]` (when running AI review actions)
-- `coderabbitai[bot]`
-- `copilot[bot]` / `github-copilot[bot]`
-- Any username containing `bot` in the PR comments
+### 2. Fetch PR Details and Reviews
 
-### 2. Fetch PR Details and Comments
-
-Get the PR metadata:
-
-```bash
-gh pr view <pr-number> --json title,body,headRefName,baseRefName,changedFiles,files
-```
-
-Get all review comments (inline code comments):
+Use the Forgejo MCP tools (owner `braxton`, repo `Paras`): `mcp__forgejo__pull_request__get` for title, body,
+`head.ref`, `base.ref`, `draft`, `mergeable`; `mcp__forgejo__pull_request__list_reviews` for the reviews;
+`mcp__forgejo__pull_request__get_review_comments` for each review's inline comments; `mcp__forgejo__issue__comment_list`
+for human discussion. When a tool is missing or truncates, use the REST API with the same token:
 
 ```bash
-gh api repos/{owner}/{repo}/pulls/<pr-number>/comments --paginate --jq '.[] | select(.user.login | test("bot|gemini|copilot|coderabbit|claude|ai"; "i")) | {id: .id, user: .user.login, path: .path, line: .line, original_line: .original_line, side: .side, body: .body, diff_hunk: .diff_hunk, created_at: .created_at}'
+API=https://git.braxt.in/api/v1/repos/braxton/Paras
+H=(-H "Authorization: token $FORGEJO_TOKEN_MCP")
+curl -sS "${H[@]}" "$API/pulls/<n>/reviews" | jq '.[] | {id, user: .user.login, state, comments_count, body, submitted_at}'
+curl -sS "${H[@]}" "$API/pulls/<n>/reviews/<review-id>/comments" | jq '.[] | {path, line: .original_position, body, commit_id}'
+curl -sS "${H[@]}" "$API/issues/<n>/comments" | jq '.[] | {user: .user.login, body, created_at}'
+curl -sS "${H[@]}" "$API/pulls/<n>.diff"
 ```
 
-Also get issue-level comments (some bots post summary comments):
+Only the **latest** bot review reflects the current head: every push triggers a new run, so compare `commit_id` against
+`head.sha` and mark findings from older reviews as "stale (reviewed <sha>)" unless the line still exists unchanged.
 
-```bash
-gh api repos/{owner}/{repo}/issues/<pr-number>/comments --paginate --jq '.[] | select(.user.login | test("bot|gemini|copilot|coderabbit|claude|ai"; "i")) | {id: .id, user: .user.login, body: .body, created_at: .created_at}'
-```
+If no reviews from the bot exist, list every reviewer and commenter so the user can pick with `--bot`.
 
-If `--bot` is specified, filter to only that bot's username.
+### 3. Extract All Actionable Findings
 
-If no bot comments are found with the filter, fall back to listing ALL commenters so the user can identify the bot:
+Collect findings from BOTH sources into one list:
 
-```bash
-gh api repos/{owner}/{repo}/pulls/<pr-number>/comments --jq '.[].user.login' | sort -u
-```
+**From inline review comments**: path and line are given; strip the `[SEVERITY]` prefix into a severity column.
 
-### 3. Extract All Actionable Suggestions
+**From the review body**: parse the `` - `path:line` [SEVERITY] text `` bullets. Ignore the header line and the summary
+paragraph unless they state a concrete recommendation.
 
-Collect suggestions from BOTH sources into a single unified list for evaluation:
-
-**From inline review comments**: Each comment already has a file path and line number — use those directly.
-
-**From issue-level comments**: Some bots (especially `claude[bot]`) post a single large comment containing multiple
-code-level suggestions with file:line references, code snippets, and recommendations. Parse these into individual
-suggestions by looking for:
-
-- File paths with line numbers (e.g., `backtest-exit-tracker.ts:289`)
-- `Location:` or `**Location**:` labels followed by file references
-- Numbered lists of suggestions with code blocks
-- Markdown headers that group individual suggestions (e.g., `### 1. ATR Calculation Limitations`)
-
-Each extracted suggestion should have: file path, line number (if given), description, and the bot's recommendation.
-Ignore purely informational sections (changelogs, summaries, approval statements) — only extract items with a concrete
-code-level suggestion or recommendation.
+Each finding should have: file path, line, severity, description, and the bot's recommendation.
 
 ### 4. Read Relevant Source Files
 
-For each suggestion (both inline and extracted from issue-level comments), read the actual source file it references to
-understand the full context (not just the diff hunk).
+For each finding, read the actual source file at the PR head (`git fetch origin <head.ref>` then
+`git show origin/<head.ref>:<path>`), not just the diff hunk. Check `AGENTS.md` when the finding cites a project rule.
 
-### 5. Evaluate Each Suggestion
-
-Evaluate ALL suggestions equally — inline comments and issue-level suggestions get the same treatment. For every bot
-suggestion, assess it on these criteria:
+### 5. Evaluate Each Finding
 
 | Criteria        | Description                                                  |
 | --------------- | ------------------------------------------------------------ |
@@ -99,52 +79,36 @@ suggestion, assess it on these criteria:
 | **Effort**      | How much work is needed vs the benefit gained?               |
 | **Risk**        | Could this change introduce bugs or break existing behavior? |
 
-Assign each comment a verdict:
+Verdicts:
 
-- **IMPLEMENT** — The suggestion is correct, valuable, and low-risk. Worth doing.
-- **CONSIDER** — Has merit but needs adjustment, or is a style preference. Discuss with user.
-- **SKIP** — Incorrect, irrelevant, too noisy, or not worth the effort.
+- **IMPLEMENT** — correct, valuable, low-risk.
+- **CONSIDER** — has merit but needs adjustment, or is a style preference. Discuss with the user.
+- **SKIP** — incorrect, irrelevant, already handled, or not worth the effort.
 
 ### 6. Present Results
 
-Group results by bot. For each bot, list ALL evaluated suggestions (both from inline comments and extracted from
-issue-level comments) in a single unified table. Do NOT separate inline vs issue-level — they should be interleaved by
-priority/verdict.
-
-Format the assessment as:
-
 ```markdown
-## PR #<number>: <title>
+## PR #<number>: <title>  (head <short sha>, bot verdict: <verdict>)
 
-### Bot: <bot-username> — <total> suggestions reviewed (X inline, Y from issue-level comment)
-
----
+### Reviewer: <username> — <total> findings (review <id>, <n> inline, <m> from the body)
 
 ### IMPLEMENT (<count>)
 
-#### 1. <file>:<line> — <short description>
+#### 1. <file>:<line> [<severity>] — <short description>
 
-**Bot says**: <brief summary of suggestion> **Assessment**: <why this is worth doing> **Suggested fix**:
-<concrete code change or approach>
-
----
+**Bot says**: <summary> **Assessment**: <why it is worth doing> **Suggested fix**: <concrete change>
 
 ### CONSIDER (<count>)
 
-#### 1. <file>:<line> — <short description>
+#### 1. <file>:<line> [<severity>] — <short description>
 
-**Bot says**: <brief summary of suggestion> **Assessment**: <pros/cons, why it needs discussion>
-
----
+**Bot says**: <summary> **Assessment**: <pros/cons>
 
 ### SKIP (<count>)
 
-#### 1. <file>:<line> — <short description>
+#### 1. <file>:<line> [<severity>] — <short description>
 
-**Bot says**: <brief summary of suggestion> **Why skip**: <brief reason — e.g., false positive, style nit, already
-handled>
-
----
+**Bot says**: <summary> **Why skip**: <reason>
 
 ### Summary
 
@@ -154,59 +118,38 @@ handled>
 | CONSIDER  | <n>   |
 | SKIP      | <n>   |
 
-**Recommendation**: <1-2 sentence overall take>
+**Recommendation**: <1-2 sentences, including whether the PR is ready for /land-pr>
 ```
+
+When the bot posted zero findings, say so in two lines and skip the tables.
 
 ### 7. Apply Changes (if --apply)
 
-If `--apply` flag is passed or the user confirms they want to implement:
+If `--apply` is passed or the user confirms:
 
-1. **Enter Plan Mode first** using `EnterPlanMode` — present a concrete implementation plan that covers:
-   - Which IMPLEMENT items will be changed
-   - Which CONSIDER items (if any) the user wants included
-   - The specific files and code sections affected
-   - The order of changes and any dependencies between them
-   - Potential risks or side effects to watch for
-2. **Wait for user approval** of the plan before making any code changes
-3. Once approved, apply each change from the plan
-4. After all changes, run the linter to verify: `nx affected:lint`
-5. Show a summary of what was changed
-6. Do NOT commit — leave changes unstaged for user to review
+1. **Enter Plan Mode first** with `EnterPlanMode`: which items change, which files, order, risks.
+2. **Wait for approval** of the plan.
+3. Check out the PR branch (`git fetch origin <head.ref> && git checkout <head.ref>`), apply the changes there.
+4. Verify: `npm run typecheck && npm run lint:check && npm test`.
+5. Commit on the PR branch as `fix(review): address review feedback` and show the diff stat. Push only when the user
+   says so; a push re-runs the reviewer, so wait for the new review before `/land-pr`.
 
-If `--apply` is NOT passed, ask the user which suggestions (if any) they'd like to implement. If they confirm, follow
-the same plan-first flow above.
+Any UI change must be shown to the user (emulator screenshot) before it is pushed.
+
+If `--apply` is NOT passed, ask which suggestions the user wants, then follow the same plan-first flow.
 
 ## Error Handling
 
-**PR not found**: "Error: PR #<number> not found. Verify the PR number and repository access."
+**PR not found**: "Error: PR #<number> not found in braxton/Paras."
 
-**No bot comments found**: "No AI bot comments found on PR #<number>. Commenters on this PR: <list>. Use
-`--bot <username>` to specify."
+**No bot reviews**: "No reviews from `<bot>` on PR #<number>. Reviewers and commenters: <list>. Use `--bot <username>`."
 
-**No PR number provided**: "Error: Please provide a PR number. Usage: /review-pr-comments 177"
+**No PR number**: "Error: Please provide a PR number. Usage: /review-pr-comments 177"
 
 ## Examples
 
-### Example 1: Basic Usage
-
 ```
-/review-pr-comments 177
+/review-pr-comments 205            # agent-bot's findings on #205
+/review-pr-comments 205 --apply    # and implement the agreed ones on the PR branch
+/review-pr-comments 205 --bot braxton
 ```
-
-Reviews all AI bot comments on PR #177 and presents assessment.
-
-### Example 2: Specific Bot
-
-```
-/review-pr-comments 177 --bot gemini-code-assist[bot]
-```
-
-Only reviews comments from the Gemini code assist bot.
-
-### Example 3: Auto-Apply
-
-```
-/review-pr-comments 177 --apply
-```
-
-Reviews comments and automatically implements the worthwhile ones.

@@ -1,16 +1,17 @@
 {
 	"appId": "com.cymbit.paras",
 	"appName": "ASP NYC",
-	"npmClient": "npm",
 	"webDir": "www",
-	"bundledWebRuntime": false,
 	"includePlugins": [
 		"@capacitor/app",
 		"@capacitor/haptics",
 		"@capacitor/network",
 		"@capacitor/preferences",
 		"@capacitor/push-notifications",
-		"capacitor-email-composer"
+		"@capacitor/splash-screen",
+		"capacitor-email-composer",
+		"cordova-plugin-purchase",
+		"cordova-launch-review"
 	],
 	"plugins": {
 		"App": {
@@ -33,37 +34,20 @@
 			"alias": "haptics"
 		},
 		"SplashScreen": {
-			"launchShowDuration": 3000,
-			"launchAutoHide": true,
+			"launchAutoHide": false,
 			"launchFadeOutDuration": 300,
-			"backgroundColor": "#ffffff",
+			"backgroundColor": "#A77EB0",
 			"androidSplashResourceName": "splash",
 			"androidScaleType": "CENTER_CROP",
 			"showSpinner": false,
-			"androidSpinnerStyle": "large",
-			"spinnerColor": "#999999",
 			"splashFullScreen": true,
-			"splashImmersive": true,
-			"layoutName": "launch_screen",
-			"useDialog": true
+			"splashImmersive": true
 		}
 	},
-	"server": {
-		"url": "http://localhost:8100",
-		"cleartext": true,
-		"allowNavigation": [
-			"http://localhost:*",
-			"https://localhost:*",
-			"ionic://localhost/*"
-		]
-	},
 	"android": {
-		"allowMixedContent": true,
 		"captureInput": true,
-		"webContentsDebuggingEnabled": true,
 		"appendUserAgent": "ASP-NYC-App",
-		"backgroundColor": "#ffffff",
-		"loggingBehavior": "debug",
+		"backgroundColor": "#A77EB0",
 		"useLegacyBridge": false,
 		"minWebViewVersion": 60
 	}

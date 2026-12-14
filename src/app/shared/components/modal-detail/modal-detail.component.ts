@@ -1,6 +1,14 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { Analytics, logEvent } from '@angular/fire/analytics';
-import { IonButton, IonButtons, IonContent, IonHeader, IonToolbar, ModalController } from '@ionic/angular/standalone';
+import {
+  IonButton,
+  IonButtons,
+  IonContent,
+  IonHeader,
+  IonTitle,
+  IonToolbar,
+  ModalController
+} from '@ionic/angular/standalone';
 
 import dayjs, { type Dayjs } from 'dayjs';
 
@@ -9,7 +17,7 @@ import { CardDetailComponent } from './../card-detail/card-detail.component';
 
 @Component({
   standalone: true,
-  imports: [CardDetailComponent, IonButton, IonButtons, IonContent, IonHeader, IonToolbar],
+  imports: [CardDetailComponent, IonButton, IonButtons, IonContent, IonHeader, IonTitle, IonToolbar],
   selector: 'app-modal-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './modal-detail.component.html',
@@ -17,7 +25,7 @@ import { CardDetailComponent } from './../card-detail/card-detail.component';
 })
 export class ModalDetailComponent implements OnInit {
   private readonly analytics = inject(Analytics);
-  private readonly modal = inject(ModalController);
+  private readonly modalCtrl = inject(ModalController);
 
   readonly item = signal<Feed | Dayjs | undefined>(undefined);
 
@@ -46,7 +54,7 @@ export class ModalDetailComponent implements OnInit {
   }
 
   async dismiss() {
-    await this.modal.dismiss();
+    await this.modalCtrl.dismiss();
     const currentItem = this.item();
     const isActive = currentItem && !dayjs.isDayjs(currentItem) ? currentItem.active : true;
 

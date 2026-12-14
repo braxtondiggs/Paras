@@ -3,7 +3,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  CUSTOM_ELEMENTS_SCHEMA,
   DestroyRef,
   ElementRef,
   inject,
@@ -29,10 +28,12 @@ import {
 } from '@ionic/angular/standalone';
 import { HorizontalCalendarComponent } from '@shared/components/horizontal-calendar/horizontal-calendar.component';
 import { ModalDetailComponent } from '@shared/components/modal-detail/modal-detail.component';
+import { SwiperContainerComponent } from '@shared/components/swiper-container/swiper-container.component';
+import { SwiperSlideComponent } from '@shared/components/swiper-container/swiper-slide.component';
 import dayjs, { type Dayjs } from 'dayjs';
 import { addIcons } from 'ionicons';
 import { calendarOutline, settingsOutline } from 'ionicons/icons';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { catchError, take } from 'rxjs/operators';
 
 // Types and interfaces
@@ -51,7 +52,6 @@ interface HighlightedDate {
 // Constants
 const HOME_CONFIG = {
   SLIDE_TRANSITION_DURATION: 300,
-  DATE_FORMAT: 'YYYY-MM-DD',
   HIGHLIGHTED_DATE_STYLES: {
     backgroundColor: '#f38181',
     textColor: '#fff'
@@ -64,8 +64,7 @@ const HOME_CONFIG = {
 
 const ROUTE_PATHS = {
   HOME: '/home',
-  HOME_CALENDAR: '/home/calendar',
-  SETTINGS: '/settings'
+  HOME_CALENDAR: '/home/calendar'
 } as const;
 
 /**
@@ -86,9 +85,10 @@ const ROUTE_PATHS = {
     IonSpinner,
     IonTitle,
     IonToolbar,
-    RouterLink
+    RouterLink,
+    SwiperContainerComponent,
+    SwiperSlideComponent
   ],
-  schemas: [CUSTOM_ELEMENTS_SCHEMA],
   selector: 'app-home',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -123,7 +123,7 @@ export class HomePage implements AfterViewInit {
   readonly isCalendarView = computed(() => this.activeSlide() === HOME_CONFIG.SLIDES.CALENDAR);
   readonly isDateTimeView = computed(() => this.activeSlide() === HOME_CONFIG.SLIDES.DATETIME);
 
-  @ViewChild('swiper', { static: false }) swiper?: ElementRef | undefined;
+  @ViewChild('swiper', { static: false }) swiper?: SwiperContainerComponent;
   @ViewChild('calendar', { read: ElementRef, static: false }) calendar?: ElementRef;
 
   constructor() {
@@ -163,8 +163,12 @@ export class HomePage implements AfterViewInit {
   }
 
   async ngAfterViewInit(): Promise<void> {
-    await this.initializeData();
-    this.initializeComponent();
+    try {
+      await this.initializeData();
+      this.initializeComponent();
+    } catch (error) {
+      console.error('Error during view initialization:', error);
+    }
   }
 
   /**
@@ -222,18 +226,12 @@ export class HomePage implements AfterViewInit {
         takeUntilDestroyed(this.destroyRef),
         catchError(error => {
           console.error('Error fetching feed data:', error);
-          return [];
+          return of([] as Feed[]);
         })
       )
-      .subscribe({
-        next: (items: Feed[]) => {
-          this.items.set(items);
-          this.isLoading.set(false);
-        },
-        error: error => {
-          console.error('Error in feed subscription:', error);
-          this.isLoading.set(false);
-        }
+      .subscribe((items: Feed[]) => {
+        this.items.set(items);
+        this.isLoading.set(false);
       });
   }
 
@@ -243,10 +241,12 @@ export class HomePage implements AfterViewInit {
 
   private navigateToRoute(isCalendarView: boolean): void {
     const route = isCalendarView ? ROUTE_PATHS.HOME_CALENDAR : ROUTE_PATHS.HOME;
-    this.router.navigate([route], { replaceUrl: true });
+    void this.router.navigate([route], { replaceUrl: true });
   }
 
   private async getLastDate(): Promise<void> {
+    const fallbackDate = dayjs().endOf('month').subtract(1, 'day').toISOString();
+
     try {
       const lastFeed = await firstValueFrom(
         this.feedService.getLastDate().pipe(
@@ -255,8 +255,6 @@ export class HomePage implements AfterViewInit {
         )
       );
 
-      const fallbackDate = dayjs().endOf('month').subtract(1, 'day').toISOString();
-
       if (lastFeed?.date) {
         this.maxDate.set(dayjs(lastFeed.date.toDate()).endOf('month').subtract(1, 'day').toISOString());
       } else {
@@ -264,7 +262,7 @@ export class HomePage implements AfterViewInit {
       }
     } catch (error) {
       console.error('Error fetching last date:', error);
-      this.maxDate.set(dayjs().endOf('month').subtract(1, 'day').toISOString());
+      this.maxDate.set(fallbackDate);
     }
   }
 }

@@ -40,8 +40,8 @@ import { heart, informationCircle, moon, thumbsUp } from 'ionicons/icons';
 import { Analytics, logEvent, setUserProperties } from '@angular/fire/analytics';
 
 import { LaunchReview } from '@awesome-cordova-plugins/launch-review/ngx';
-import { Preferences } from '@capacitor/preferences';
-import { SettingsService, type Setting } from '@core/services';
+import { AuthService, SettingsService, ThemeService, type Setting } from '@core/services';
+import type { NotificationTime } from '@core/types/firestore.types';
 
 import { EmailComposer } from 'capacitor-email-composer';
 
@@ -80,7 +80,9 @@ import objectSupport from 'dayjs/plugin/objectSupport';
 export class SettingsPage implements OnInit {
   // Services injected with modern inject() pattern
   private readonly analytics = inject(Analytics);
+  private readonly authService = inject(AuthService);
   private readonly settingsService = inject(SettingsService);
+  private readonly themeService = inject(ThemeService);
   private readonly alert = inject(AlertController);
   private readonly fb = inject(FormBuilder);
   private readonly launchReview = inject(LaunchReview);
@@ -101,7 +103,7 @@ export class SettingsPage implements OnInit {
     darkMode: false
   });
 
-  readonly settingsForm = signal<FormGroup>(this.fb.group(this.settings()));
+  readonly settingsForm: FormGroup = this.fb.group(this.settings());
   readonly isLoading = signal(true);
   readonly isiOS = signal(this.platform.is('ios'));
   readonly store = signal<CdvPurchase.Store | undefined>(undefined);
@@ -111,13 +113,29 @@ export class SettingsPage implements OnInit {
   private readonly purchasePlatform = CdvPurchase.Platform.GOOGLE_PLAY;
   private readonly format = 'H:mm';
 
+  readonly todayOptions: readonly { value: NotificationTime; label: string }[] = [
+    { value: 'none', label: 'None' },
+    { value: '7:00', label: '7:00 AM' },
+    { value: '8:00', label: '8:00 AM' },
+    { value: '9:00', label: '9:00 AM' },
+    { value: '10:00', label: '10:00 AM' },
+    { value: 'custom', label: 'Custom' }
+  ];
+
+  // '7:00' is a placeholder: the function sends every next-day hour value at 4:00 PM for now.
+  readonly nextDayOptions: readonly { value: NotificationTime; label: string }[] = [
+    { value: 'none', label: 'None' },
+    { value: '7:00', label: 'Evening (4:00 PM)' },
+    { value: 'custom', label: 'Custom' }
+  ];
+
   // Computed signals for derived state
   readonly todayNotificationMessage = computed(() =>
-    this.getNotificationMessage('today', this.settingsForm().value.today)
+    this.getNotificationMessage('today', this.settingsForm.value.today)
   );
 
   readonly nextDayNotificationMessage = computed(() =>
-    this.getNotificationMessage('nextday', this.settingsForm().value.nextDay)
+    this.getNotificationMessage('nextday', this.settingsForm.value.nextDay)
   );
 
   constructor() {
@@ -132,24 +150,24 @@ export class SettingsPage implements OnInit {
   }
 
   private setupFormListeners(): void {
-    this.settingsForm()
-      .controls['today'].valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+    this.settingsForm.controls['today'].valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(async today => {
         if (!today) return;
         if (today === 'custom') return this.openTimePicker('today');
         await this.saveSettings({ today });
       });
 
-    this.settingsForm()
-      .controls['nextDay'].valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+    this.settingsForm.controls['nextDay'].valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(async nextDay => {
         if (!nextDay) return;
         if (nextDay === 'custom') return this.openTimePicker('nextDay');
         await this.saveSettings({ nextDay });
       });
 
-    this.settingsForm()
-      .controls['darkMode'].valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+    this.settingsForm.controls['darkMode'].valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(async value => {
         await this.handleDarkModeChange(value);
       });
@@ -166,7 +184,12 @@ export class SettingsPage implements OnInit {
   }
 
   private initializePurchaseStore(): void {
+    let destroyed = false;
+
     this.platform.ready().then(() => {
+      // The page can be destroyed before the platform is ready; registering then would leak the callbacks.
+      if (destroyed) return;
+
       this.store.set(CdvPurchase.store);
 
       this.store()?.register({
@@ -175,17 +198,26 @@ export class SettingsPage implements OnInit {
         platform: this.purchasePlatform
       });
 
-      this.store()
-        ?.when()
-        .approved(receipt => receipt.verify())
-        .verified(async receipt => {
-          receipt.finish();
-          await this.showToast('Your support is always appreciated!', 10000);
-        });
+      this.store()?.when().approved(this.onApproved).verified(this.onVerified);
 
       this.store()?.initialize([this.purchasePlatform]);
     });
+
+    this.destroyRef.onDestroy(() => {
+      destroyed = true;
+      this.store()?.off(this.onApproved);
+      this.store()?.off(this.onVerified);
+    });
   }
+
+  private readonly onApproved = (transaction: CdvPurchase.Transaction): void => {
+    transaction.verify();
+  };
+
+  private readonly onVerified = async (receipt: CdvPurchase.VerifiedReceipt): Promise<void> => {
+    receipt.finish();
+    await this.showToast('Your support is always appreciated!', 10000);
+  };
 
   private async loadSettings(): Promise<void> {
     const loading = await this.loading.create();
@@ -205,7 +237,7 @@ export class SettingsPage implements OnInit {
         };
 
         this.settings.set(formData);
-        this.settingsForm().patchValue(formData, { emitEvent: false, onlySelf: true });
+        this.settingsForm.patchValue(formData, { emitEvent: false, onlySelf: true });
       }
     } finally {
       this.isLoading.set(false);
@@ -229,8 +261,7 @@ export class SettingsPage implements OnInit {
   }
 
   private async handleDarkModeChange(value: boolean): Promise<void> {
-    await Preferences.set({ key: 'darkMode', value: value.toString() });
-    document.body.classList.toggle('dark', value);
+    await this.themeService.setDark(value);
     await this.saveSettings({ darkMode: value });
 
     this.logAnalyticsEvent('dark mode', { active: value.toString() }, { darkMode: value.toString() });
@@ -263,12 +294,19 @@ export class SettingsPage implements OnInit {
 
   private getNotificationMessage(type: string, action: string): string {
     const time = type === 'today' ? this.settings().todayCustom : this.settings().nextDayCustom;
-    const timeMap: Record<string, string> = {
+    const hourMessage = (hour: string) =>
+      type === 'today'
+        ? `Next notification at ${dayjs(hour, 'H:mm').format('h:mm A')}`
+        : 'Next notification around 4:00 PM';
+    const timeMap: Record<NotificationTime, string> = {
       none: 'Get notified about alternate side parking',
-      immediately: `Next notification around ${type === 'today' ? '7:30AM' : '4:00PM'}`,
+      '7:00': hourMessage('7:00'),
+      '8:00': hourMessage('8:00'),
+      '9:00': hourMessage('9:00'),
+      '10:00': hourMessage('10:00'),
       custom: `Next notification at ${dayjs(time, 'H:mm').format('h:mm A')}`
     };
-    return timeMap[action] ?? '';
+    return timeMap[action as NotificationTime] ?? '';
   }
 
   async onTodayChange(date: string): Promise<void> {
@@ -280,11 +318,11 @@ export class SettingsPage implements OnInit {
 
     const todayCustom = dayjs(date, 'h:mmA').format(this.format);
     this.settings.update(s => ({ ...s, todayCustom }));
-    await this.saveSettings({ today: this.settingsForm().value.today, todayCustom });
+    await this.saveSettings({ today: this.settingsForm.value.today, todayCustom });
   }
 
   onTodayCancel(): void {
-    this.settingsForm().controls['today'].patchValue(this.settings().today);
+    this.settingsForm.controls['today'].patchValue(this.settings().today);
   }
 
   async onNextDateChange(date: string): Promise<void> {
@@ -296,11 +334,11 @@ export class SettingsPage implements OnInit {
 
     const nextDayCustom = dayjs(date, 'h:mmA').format(this.format);
     this.settings.update(s => ({ ...s, nextDayCustom }));
-    await this.saveSettings({ nextDay: this.settingsForm().value.nextDay, nextDayCustom });
+    await this.saveSettings({ nextDay: this.settingsForm.value.nextDay, nextDayCustom });
   }
 
   onNextDateCancel(): void {
-    this.settingsForm().controls['nextDay'].patchValue(this.settings().nextDay);
+    this.settingsForm.controls['nextDay'].patchValue(this.settings().nextDay);
   }
 
   async rate(): Promise<void> {
@@ -313,10 +351,13 @@ export class SettingsPage implements OnInit {
   }
 
   async about(): Promise<void> {
+    const uid = this.authService.uid();
+    const idLine = uid
+      ? `<br /><br />Your anonymous ID (include it in a data-deletion request):<br /><code>${uid}</code>`
+      : '';
     const alert = await this.alert.create({
       header: 'ASP For NYC',
-      message:
-        'This app was built and designed by Braxton Diggs of Cymbit Creative Studios.<br /><br />For more info and inquiries, email us at <strong>hello@braxtondiggs.com</strong>',
+      message: `This app was built and designed by Braxton Diggs of Cymbit Creative Studios.<br /><br />For more info and inquiries, email us at <strong>hello@braxtondiggs.com</strong>${idLine}`,
       buttons: [
         {
           text: 'Dismiss',
@@ -381,7 +422,7 @@ export class SettingsPage implements OnInit {
       buttons: [
         {
           text: 'Okay',
-          handler: () => this.settingsForm().controls['nextDay'].patchValue(this.settings().nextDay)
+          handler: () => this.settingsForm.controls['nextDay'].patchValue(this.settings().nextDay)
         }
       ]
     });

@@ -1,8 +1,8 @@
 {
   "name": "functions",
   "scripts": {
-    "build": "tsc",
-    "build:watch": "tsc --watch",
+    "build": "tsc -p tsconfig.build.json",
+    "build:watch": "tsc -p tsconfig.build.json --watch",
     "clean": "rimraf lib/",
     "start": "npm run build && firebase emulators:start --only firestore,auth,functions --import=./imports",
     "dev": "concurrently \"npm run build:watch\" \"firebase emulators:start --only firestore,auth,functions --import=./imports\"",
@@ -17,7 +17,7 @@
     "lint": "eslint --ext .js,.ts ."
   },
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "lib/index.js",
   "dependencies": {
@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
-    "@types/node": "^20.17.10",
+    "@types/node": "^22",
     "@typescript-eslint/eslint-plugin": "^8.20.0",
     "@typescript-eslint/parser": "^8.20.0",
     "concurrently": "^9.1.0",
