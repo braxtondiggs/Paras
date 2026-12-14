@@ -24,6 +24,10 @@ const config: CapacitorConfig = {
     '@capacitor/push-notifications',
     '@capacitor/splash-screen',
     'capacitor-email-composer',
+    // Cordova plugins behind Settings -> Support Development and Rate Us. Anything missing from this list is
+    // left out of the native build and its JS calls fail with "window.cordova.exec is not a function".
+    'cordova-plugin-purchase',
+    'cordova-launch-review',
   ],
   plugins: {
     App: {

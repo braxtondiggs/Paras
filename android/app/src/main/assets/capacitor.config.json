@@ -9,7 +9,9 @@
 		"@capacitor/preferences",
 		"@capacitor/push-notifications",
 		"@capacitor/splash-screen",
-		"capacitor-email-composer"
+		"capacitor-email-composer",
+		"cordova-plugin-purchase",
+		"cordova-launch-review"
 	],
 	"plugins": {
 		"App": {

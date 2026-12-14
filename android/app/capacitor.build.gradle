@@ -16,7 +16,8 @@ dependencies {
     implementation project(':capacitor-push-notifications')
     implementation project(':capacitor-splash-screen')
     implementation project(':capacitor-email-composer')
-
+    implementation "com.android.billingclient:billing:8.3.0"
+    implementation "com.google.android.play:review:2.0.1"
 }
 
 
