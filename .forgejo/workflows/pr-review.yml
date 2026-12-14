@@ -18,7 +18,9 @@ concurrency:
 
 jobs:
   review:
-    if: vars.AGENT_PAUSED != '1' # same pause switch as the agent
+    # Same pause switch as the agent. Release PRs are skipped: they bundle 50+ already-reviewed commits, and the
+    # bot opens them with its own token, so Forgejo refuses the verdict ("reject your own pull is not allowed").
+    if: vars.AGENT_PAUSED != '1' && !startsWith(github.event.pull_request.head.ref, 'release/')
     runs-on: ubuntu-latest
     container:
       image: node:22-bookworm
