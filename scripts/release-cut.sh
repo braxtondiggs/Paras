@@ -56,8 +56,11 @@ log "Version $prev -> $ver"
 
 # Android: versionName follows package.json; versionCode is date-based and monotonic (yymmdd + 2-digit run no).
 code="$(date -u +%y%m%d)$(printf '%02d' $(( ${GITHUB_RUN_NUMBER:-0} % 100 )))"
-sed -E -i.bak -e "s/versionName \"[^\"]*\"/versionName \"$ver\"/" -e "s/versionCode [0-9]+/versionCode $code/" android/app/build.gradle && rm -f android/app/build.gradle.bak
+# build.gradle uses the `versionCode = N` / `versionName = "x"` form (AGP 8 property syntax); accept both forms.
+sed -E -i.bak -e "s/versionName( *=)? *\"[^\"]*\"/versionName\1 \"$ver\"/" -e "s/versionCode( *=)? *[0-9]+/versionCode\1 $code/" android/app/build.gradle && rm -f android/app/build.gradle.bak
 grep -nE "versionCode|versionName" android/app/build.gradle
+grep -qE "versionName( *=)? *\"$ver\"" android/app/build.gradle && grep -qE "versionCode( *=)? *$code\b" android/app/build.gradle \
+  || fail "android/app/build.gradle was not updated to $ver / $code; the sed patterns no longer match the file"
 
 # changelog section for this version (between the first two version headings)
 section=$(awk '/^##+ \[?[0-9]/{n++} n==1{print} n==2{exit}' CHANGELOG.md | head -c 6000)
