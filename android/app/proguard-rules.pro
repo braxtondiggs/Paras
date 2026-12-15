@@ -1,21 +1,11 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Release builds run R8 (app/build.gradle, minifyEnabled). Capacitor plugins, AndroidX, Firebase and Play Billing /
+# Review ship their own consumer rules; only what they miss belongs here.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Cordova plugins (cordova-plugin-purchase, cordova-launch-review) are created by class name from res/xml/config.xml
+# (Cordova's PluginManager: Class.forName + newInstance). Capacitor's consumer rules keep their public methods but not
+# the no-arg constructor, which R8 full mode drops when nothing calls it directly.
+-keep class * extends org.apache.cordova.CordovaPlugin { <init>(); public *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep line numbers so Play and retrace can map crash stack traces back with mapping.txt.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

@@ -135,6 +135,14 @@ jobs:
           name: android-${{ needs.tag.outputs.version }}
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+      # R8's map from obfuscated to original names. AGP also embeds it in the .aab (BUNDLE-METADATA), which is what
+      # Play uses; this copy is for retracing crash reports by hand. Erroring when it is missing also catches a
+      # release build that lost minifyEnabled (Play flags unobfuscated DEX, #217).
+      - uses: actions/upload-artifact@v3
+        with:
+          name: android-mapping-${{ needs.tag.outputs.version }}
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
       # TODO(store): upload the .aab to the Play internal track (fastlane supply) once a Play service-account JSON secret exists.
 
   functions:
