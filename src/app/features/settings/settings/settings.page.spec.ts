@@ -290,6 +290,47 @@ describe('SettingsPage', () => {
     expect(spectator.component.nextDayNotificationMessage()).toBe('Next notification around 4:00 PM');
   });
 
+  it('updates the today helper text as soon as an hour is selected', () => {
+    spectator.component.settingsForm.controls['today'].setValue('none');
+    expect(spectator.component.todayNotificationMessage()).toBe('Get notified about alternate side parking');
+
+    spectator.component.settingsForm.controls['today'].setValue('9:00');
+
+    expect(spectator.component.todayNotificationMessage()).toBe('Next notification at 9:00 AM');
+  });
+
+  it('updates the next day helper text as soon as an option is selected', () => {
+    expect(spectator.component.nextDayNotificationMessage()).toBe('Get notified about alternate side parking');
+
+    spectator.component.settingsForm.controls['nextDay'].setValue('7:00');
+
+    expect(spectator.component.nextDayNotificationMessage()).toBe('Next notification around 4:00 PM');
+
+    spectator.component.settingsForm.controls['nextDay'].setValue('none');
+
+    expect(spectator.component.nextDayNotificationMessage()).toBe('Get notified about alternate side parking');
+  });
+
+  it('reverts to the previously selected hour when the custom picker is cancelled', () => {
+    spectator.component.settingsForm.controls['today'].setValue('9:00');
+    spectator.component.settingsForm.controls['today'].setValue('custom');
+
+    spectator.component.onTodayCancel();
+
+    expect(spectator.component.settingsForm.value.today).toBe('9:00');
+  });
+
+  it('reverts to custom when cancelled after a custom time was confirmed', async () => {
+    spectator.component.settingsForm.controls['nextDay'].setValue('7:00');
+    spectator.component.settingsForm.controls['nextDay'].setValue('custom');
+    await spectator.component.onNextDateChange('6:30PM');
+
+    spectator.component.onNextDateCancel();
+
+    expect(spectator.component.settings().nextDay).toBe('custom');
+    expect(spectator.component.settingsForm.value.nextDay).toBe('custom');
+  });
+
   it('reverts next day selection when cancelled', () => {
     spectator.component.settingsForm.controls['nextDay'].setValue('custom');
 

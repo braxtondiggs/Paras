@@ -155,6 +155,7 @@ export class SettingsPage implements OnInit {
       .subscribe(async today => {
         if (!today) return;
         if (today === 'custom') return this.openTimePicker('today');
+        this.settings.update(s => ({ ...s, today }));
         await this.saveSettings({ today });
       });
 
@@ -163,6 +164,7 @@ export class SettingsPage implements OnInit {
       .subscribe(async nextDay => {
         if (!nextDay) return;
         if (nextDay === 'custom') return this.openTimePicker('nextDay');
+        this.settings.update(s => ({ ...s, nextDay }));
         await this.saveSettings({ nextDay });
       });
 
@@ -317,7 +319,7 @@ export class SettingsPage implements OnInit {
     }
 
     const todayCustom = dayjs(date, 'h:mmA').format(this.format);
-    this.settings.update(s => ({ ...s, todayCustom }));
+    this.settings.update(s => ({ ...s, today: 'custom', todayCustom }));
     await this.saveSettings({ today: this.settingsForm.value.today, todayCustom });
   }
 
@@ -333,7 +335,7 @@ export class SettingsPage implements OnInit {
     }
 
     const nextDayCustom = dayjs(date, 'h:mmA').format(this.format);
-    this.settings.update(s => ({ ...s, nextDayCustom }));
+    this.settings.update(s => ({ ...s, nextDay: 'custom', nextDayCustom }));
     await this.saveSettings({ nextDay: this.settingsForm.value.nextDay, nextDayCustom });
   }
 
