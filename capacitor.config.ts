@@ -29,6 +29,14 @@ const config: CapacitorConfig = {
     'cordova-plugin-purchase',
     'cordova-launch-review',
   ],
+  server: {
+    // NEVER change or remove. Every store build up to 3.1.2 ran on Capacitor 5, which served the app from
+    // http://localhost. Capacitor 6+ defaults to https, a different origin, so the WebView's IndexedDB is
+    // gone and Firebase Auth signs the user in again as a new anonymous uid: their settings stay on the old
+    // users/<uid> doc, which keeps sending to the same FCM token. Switching this now would do the same to
+    // everyone on 3.2.1 or later.
+    androidScheme: 'http',
+  },
   plugins: {
     App: {
       appUrlScheme: 'aspnyc',
@@ -70,6 +78,7 @@ const config: CapacitorConfig = {
 if (isDevelopment) {
   // Live-reload dev server + relaxed security flags. Stripped from prod builds.
   config.server = {
+    ...config.server,
     url: 'http://localhost:8100',
     cleartext: true,
     allowNavigation: ['http://localhost:*', 'https://localhost:*', 'ionic://localhost/*'],
