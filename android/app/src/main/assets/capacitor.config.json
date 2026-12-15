@@ -13,6 +13,9 @@
 		"cordova-plugin-purchase",
 		"cordova-launch-review"
 	],
+	"server": {
+		"androidScheme": "http"
+	},
 	"plugins": {
 		"App": {
 			"appUrlScheme": "aspnyc"

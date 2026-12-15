@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [3.2.1](https://git.braxt.in/braxton/Paras/compare/v3.2.0...v3.2.1) (2026-12-15)
+
+### Bug Fixes
+
+* **android:** keep the http WebView scheme so upgrading users keep their Firebase uid ([a32c6f1](https://git.braxt.in/braxton/Paras/commit/a32c6f18733572778b7e8a743e765ec715a907cc))
+* **release:** rewrite versionCode/versionName in the AGP 8 property syntax and fail if the bump did not apply ([0002971](https://git.braxt.in/braxton/Paras/commit/00029715bbf53116fc95e61f4dbf64a869b0259b))
+* **theme:** style the status bar from the in-app theme through core SystemBars ([1eda0ae](https://git.braxt.in/braxton/Paras/commit/1eda0aec628f76effaa15dcd11605f9224ecedb3)), closes [#188](https://git.braxt.in/braxton/Paras/issues/188)
+
 ## 3.2.0 (2026-12-14)
 
 ### Features
