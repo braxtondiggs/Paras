@@ -14,7 +14,8 @@
 		"cordova-launch-review"
 	],
 	"server": {
-		"androidScheme": "http"
+		"androidScheme": "http",
+		"errorPath": "assets/webview-update.html"
 	},
 	"plugins": {
 		"App": {
@@ -52,6 +53,6 @@
 		"appendUserAgent": "ASP-NYC-App",
 		"backgroundColor": "#A77EB0",
 		"useLegacyBridge": false,
-		"minWebViewVersion": 60
+		"minWebViewVersion": 119
 	}
 }

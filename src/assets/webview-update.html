@@ -1,0 +1,86 @@
+<!doctype html>
+<!--
+  Capacitor's server.errorPath (capacitor.config.ts). Android loads it instead of the app when the installed
+  WebView is older than android.minWebViewVersion, or when the app's own page fails to load. It must run on a
+  very old WebView, so: no JavaScript, no modern CSS.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ASP NYC</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #ffffff;
+        color: #1f2937;
+        font-family: Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      main {
+        padding: 48px 24px;
+        max-width: 480px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 16px;
+      }
+      p {
+        font-size: 16px;
+        line-height: 1.5;
+        margin: 0 0 16px;
+      }
+      a.button {
+        display: block;
+        margin: 24px 0 16px;
+        padding: 14px 16px;
+        border-radius: 8px;
+        background: #7a5a8a;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: bold;
+        text-align: center;
+        text-decoration: none;
+      }
+      .hint {
+        font-size: 14px;
+        color: #6b7280;
+      }
+      .hint a {
+        color: #7a5a8a;
+      }
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background: #121212;
+          color: #ffffff;
+        }
+        .hint {
+          color: #9ca3af;
+        }
+        .hint a {
+          color: #c9a8d2;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>ASP NYC can't start</h1>
+      <p>
+        This usually means your phone's <strong>Android System WebView</strong>, the part of Android that runs the app,
+        is out of date.
+      </p>
+      <p>Update it from Google Play, then close and reopen ASP NYC.</p>
+      <a class="button" href="https://play.google.com/store/apps/details?id=com.google.android.webview">
+        Update Android System WebView
+      </a>
+      <p class="hint">
+        On Android 7 to 9, the app may use Google Chrome instead. If the update doesn't help,
+        <a href="https://play.google.com/store/apps/details?id=com.android.chrome">update Chrome</a> too.
+      </p>
+    </main>
+  </body>
+</html>

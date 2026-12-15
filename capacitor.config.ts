@@ -27,7 +27,7 @@ const config: CapacitorConfig = {
     // Cordova plugins behind Settings -> Support Development and Rate Us. Anything missing from this list is
     // left out of the native build and its JS calls fail with "window.cordova.exec is not a function".
     'cordova-plugin-purchase',
-    'cordova-launch-review',
+    'cordova-launch-review'
   ],
   server: {
     // NEVER change or remove. Every store build up to 3.1.2 ran on Capacitor 5, which served the app from
@@ -36,22 +36,24 @@ const config: CapacitorConfig = {
     // users/<uid> doc, which keeps sending to the same FCM token. Switching this now would do the same to
     // everyone on 3.2.1 or later.
     androidScheme: 'http',
+    // Shown instead of a splash that never lifts when the WebView is below android.minWebViewVersion (see there).
+    errorPath: 'assets/webview-update.html'
   },
   plugins: {
     App: {
-      appUrlScheme: 'aspnyc',
+      appUrlScheme: 'aspnyc'
     },
     PushNotifications: {
-      presentationOptions: ['badge', 'sound', 'alert'],
+      presentationOptions: ['badge', 'sound', 'alert']
     },
     Network: {
-      alias: 'network',
+      alias: 'network'
     },
     Preferences: {
-      alias: 'preferences',
+      alias: 'preferences'
     },
     Haptics: {
-      alias: 'haptics',
+      alias: 'haptics'
     },
     SplashScreen: {
       // Stays up until AppComponent calls SplashScreen.hide() after the first route renders, so
@@ -63,16 +65,20 @@ const config: CapacitorConfig = {
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
       splashFullScreen: true,
-      splashImmersive: true,
-    },
+      splashImmersive: true
+    }
   },
   android: {
     captureInput: true,
     appendUserAgent: 'ASP-NYC-App',
     backgroundColor: '#A77EB0',
     useLegacyBridge: false,
-    minWebViewVersion: 60,
-  },
+    // The bundle targets current browsers (.browserslistrc), and an older WebView can fail to parse it (class static
+    // blocks need 94). The app then never calls SplashScreen.hide(), so the splash stays up forever. 119 is the
+    // newest WebView Android 7 can install and the version the bundle was tested on (#210). Older WebViews get
+    // server.errorPath, which tells the user to update it.
+    minWebViewVersion: 119
+  }
 };
 
 if (isDevelopment) {
@@ -81,13 +87,13 @@ if (isDevelopment) {
     ...config.server,
     url: 'http://localhost:8100',
     cleartext: true,
-    allowNavigation: ['http://localhost:*', 'https://localhost:*', 'ionic://localhost/*'],
+    allowNavigation: ['http://localhost:*', 'https://localhost:*', 'ionic://localhost/*']
   };
   config.android = {
     ...config.android,
     allowMixedContent: true,
     webContentsDebuggingEnabled: true,
-    loggingBehavior: 'debug',
+    loggingBehavior: 'debug'
   };
 }
 
