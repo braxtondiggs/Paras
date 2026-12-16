@@ -23,6 +23,9 @@ register();
 /** Upper bound on how long the native splash may cover the app if the first navigation never settles. */
 const SPLASH_HIDE_TIMEOUT_MS = 10_000;
 
+/** Must match android.notification.channelId in functions/src/utils/notification.ts. */
+const PARKING_ALERTS_CHANNEL_ID = 'parking_alerts';
+
 @Component({
   imports: [IonApp, IonRouterOutlet],
   selector: 'app-root',
@@ -65,6 +68,8 @@ export class AppComponent implements OnInit {
 
     if (!this.platform.is('cordova')) return;
 
+    if (this.platform.is('android')) void this.createParkingAlertsChannel();
+
     const networkStatus = await Network.getStatus();
     this.isNetworkConnected.set(networkStatus.connected);
     if (!networkStatus.connected) await this.showNetworkAlert();
@@ -82,6 +87,27 @@ export class AppComponent implements OnInit {
     });
 
     if (!this.platform.is('ios')) this.getFCMNotification();
+  }
+
+  /**
+   * The Cloud Function sends every notification with android.notification.channelId 'parking_alerts'
+   * (functions/src/utils/notification.ts). Without this channel Android 8+ posts on FCM's "Miscellaneous"
+   * fallback, so users can't tune it. Creating an existing channel is a no-op, so this is safe on every launch.
+   */
+  private async createParkingAlertsChannel() {
+    try {
+      await PushNotifications.createChannel({
+        id: PARKING_ALERTS_CHANNEL_ID,
+        name: 'Parking alerts',
+        description: 'Alternate side parking rules for today and tomorrow',
+        importance: 4,
+        visibility: 1,
+        vibration: true
+      });
+    } catch (error) {
+      // Notifications still arrive on the fallback channel, so this must not break startup.
+      console.error('Failed to create the parking alerts notification channel:', error);
+    }
   }
 
   private getFCMNotification() {

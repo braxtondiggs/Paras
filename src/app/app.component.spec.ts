@@ -35,7 +35,8 @@ jest.mock('@capacitor/push-notifications', () => ({
   PushNotifications: {
     requestPermissions: jest.fn().mockResolvedValue({ receive: 'granted' }),
     register: jest.fn().mockResolvedValue(undefined),
-    addListener: jest.fn().mockResolvedValue({ remove: jest.fn() })
+    addListener: jest.fn().mockResolvedValue({ remove: jest.fn() }),
+    createChannel: jest.fn().mockResolvedValue(undefined)
   }
 }));
 
@@ -191,6 +192,7 @@ describe('AppComponent', () => {
     mockPushNotifications.requestPermissions.mockClear().mockResolvedValue({ receive: 'granted' });
     mockPushNotifications.register.mockClear().mockResolvedValue(undefined);
     mockPushNotifications.addListener.mockClear().mockResolvedValue({ remove: jest.fn() });
+    mockPushNotifications.createChannel.mockReset().mockResolvedValue(undefined);
     mockSetUserProperties.mockClear();
     mockSettingsService.saveToken.mockReset().mockResolvedValue({ success: true });
     mockPurchaseService.start.mockReset().mockResolvedValue(undefined);
@@ -481,6 +483,54 @@ describe('AppComponent', () => {
       await (component as any).initializeApp();
 
       expect(mockPushNotifications.requestPermissions).toHaveBeenCalled();
+    });
+
+    it('creates the parking_alerts channel on Android', async () => {
+      mockPlatform.is.mockImplementation((platform: string) => platform === 'cordova' || platform === 'android');
+      await new Promise(resolve => setTimeout(resolve, 0));
+      mockPushNotifications.createChannel.mockClear();
+
+      await (component as any).initializeApp();
+
+      expect(mockPushNotifications.createChannel).toHaveBeenCalledTimes(1);
+      expect(mockPushNotifications.createChannel).toHaveBeenCalledWith({
+        id: 'parking_alerts',
+        name: 'Parking alerts',
+        description: 'Alternate side parking rules for today and tomorrow',
+        importance: 4,
+        visibility: 1,
+        vibration: true
+      });
+    });
+
+    it('does not create a channel on web', async () => {
+      mockPlatform.is.mockReturnValue(false);
+
+      await (component as any).initializeApp();
+
+      expect(mockPushNotifications.createChannel).not.toHaveBeenCalled();
+    });
+
+    it('does not create a channel on iOS', async () => {
+      mockPlatform.is.mockImplementation((platform: string) => platform === 'cordova' || platform === 'ios');
+
+      await (component as any).initializeApp();
+
+      expect(mockPushNotifications.createChannel).not.toHaveBeenCalled();
+    });
+
+    it('logs and keeps starting up when the parking_alerts channel cannot be created', async () => {
+      mockPlatform.is.mockImplementation((platform: string) => platform === 'cordova' || platform === 'android');
+      const failure = new Error('channel failed');
+      mockPushNotifications.createChannel.mockRejectedValue(failure);
+      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await (component as any).initializeApp();
+      await new Promise(resolve => setTimeout(resolve, 0));
+
+      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('notification channel'), failure);
+      expect(mockPushNotifications.requestPermissions).toHaveBeenCalled();
+      consoleSpy.mockRestore();
     });
 
     it('hides the native splash after the first navigation on cordova', () => {
