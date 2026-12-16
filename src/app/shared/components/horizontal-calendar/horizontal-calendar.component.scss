@@ -48,7 +48,7 @@ ion-item {
     transform: translateY(0);
   }
 
-  // Partially visible neighbours (outside active ± 3) can't be tapped; see isInView()
+  // Partially visible neighbours (outside the visible window) can't be tapped; see isInView()
   &.is-offscreen {
     pointer-events: none;
   }
@@ -60,14 +60,15 @@ ion-item {
   position: relative;
 
   .swiper {
+    // Swiper's shadow DOM already clips the strip; partial neighbours are still laid out, so isInView()
+    // takes them out of the tab order and the accessibility tree instead
     margin: 0 30px;
-    // Clip the strip so no sliver of a neighbouring day is laid out past its edges
-    overflow: hidden;
   }
 
   // The 48x48 hit area is set in the template (touchTargetSize). With no padding the icon keeps its
-  // size; the arrows sit in the page's 16px side padding so the larger box stays on screen and clear
-  // of the day strip, with the icon within a few px of where it was
+  // size; the arrows sit in the page's 16px side padding so the larger box stays on screen. Each box
+  // spans -16px..32px from the container's edge, and the strip starts at 34px (4px padding + 30px
+  // margin), so the arrows stay 2px clear of the first and last visible day
   ion-button {
     margin: 0;
     position: absolute;
@@ -90,13 +91,22 @@ ion-item {
 .swiper-slide {
   background-color: $card-background;
   border-radius: 8px;
-  border: 1px solid $card-border;
   display: flex;
   height: 48px;
   overflow: hidden;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+  transition: background-color 0.2s ease;
+
+  // The 1px border is drawn as an overlay rather than on the slide, so the day button fills the whole slide
+  // width and fitSlidesPerView() can keep it at 48dp (a real border would take 2px off the button)
+  &::after {
+    border: 1px solid $card-border;
+    border-radius: inherit;
+    content: "";
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    transition: border-color 0.2s ease;
+  }
 
   > .calendar-day {
     display: flex;
@@ -179,7 +189,10 @@ app-card-detail {
 :host-context(body.dark) {
   .swiper-slide {
     background-color: var(--ion-color-step-50, #1e1e1e);
-    border-color: var(--ion-color-step-150, #404040);
+
+    &::after {
+      border-color: var(--ion-color-step-150, #404040);
+    }
 
     &.swiper-slide-active {
       background-color: var(--ion-color-step-100, #2a2a2a);

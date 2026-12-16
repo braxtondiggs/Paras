@@ -8,7 +8,8 @@ import dayjs from 'dayjs';
 import advancedFormat from 'dayjs/plugin/advancedFormat';
 import isSameOrBefore from 'dayjs/plugin/isSameOrBefore';
 import { of, throwError } from 'rxjs';
-import { HorizontalCalendarComponent } from './horizontal-calendar.component';
+import { SwiperContainerComponent } from '../swiper-container/swiper-container.component';
+import { fitSlidesPerView, HorizontalCalendarComponent } from './horizontal-calendar.component';
 
 // Extend dayjs plugins
 dayjs.extend(isSameOrBefore);
@@ -344,6 +345,67 @@ describe('HorizontalCalendarComponent', () => {
       component.active.set(items[8]);
       fixture.detectChanges();
       expect(stateOf()).toEqual([...Array(5).fill(hidden), ...Array(6).fill(visible)]);
+    });
+
+    it('shows fewer days on narrow strips so every visible day is at least 48dp wide', () => {
+      // Strip widths: 320dp, 360dp, 411dp and 430dp phones (page padding, arrows' margins removed), then tablets
+      expect([220, 260, 311, 330, 360, 600].map(width => fitSlidesPerView(width, 7, 4, 48))).toEqual([
+        3, 5, 5, 5, 7, 7
+      ]);
+      // Not laid out yet: keep the default
+      expect(fitSlidesPerView(0, 7, 4, 48)).toBe(7);
+
+      for (let width = 150; width <= 800; width++) {
+        const slides = fitSlidesPerView(width, 7, 4, 48);
+        expect(slides % 2).toBe(1);
+        expect((width - 4 * (slides - 1)) / slides).toBeGreaterThanOrEqual(48);
+      }
+    });
+
+    it('binds the swiper and the visible window to the fitted slides per view', () => {
+      const items = buildCalendarRange(5, 5);
+      component.items.set(items);
+      component.active.set(items[5]);
+      component.isLoading.set(false);
+      component.updateSlidesPerView(260);
+      fixture.detectChanges();
+
+      expect(component.slidesPerView()).toBe(5);
+      expect(spectator.query(SwiperContainerComponent)?.slidesPerView()).toBe(5);
+
+      // Five slides per view centred on index 5 → only indices 3..7 stay focusable
+      const tabIndexes = spectator
+        .queryAll<HTMLButtonElement>('button.calendar-day')
+        .map(cell => cell.getAttribute('tabindex'));
+      expect(tabIndexes).toEqual([...Array(3).fill('-1'), ...Array(5).fill('0'), ...Array(3).fill('-1')]);
+    });
+
+    it('refits the slides per view when the strip is resized', () => {
+      let notify: ResizeObserverCallback = () => undefined;
+      const observe = jest.fn();
+      const disconnect = jest.fn();
+      const original = globalThis.ResizeObserver;
+      globalThis.ResizeObserver = jest.fn((callback: ResizeObserverCallback) => {
+        notify = callback;
+        return { observe, disconnect, unobserve: jest.fn() };
+      }) as unknown as typeof ResizeObserver;
+
+      try {
+        const observed = createComponent();
+        expect(observe).toHaveBeenCalledWith(observed.query('swiper-container'));
+
+        const resize = (width: number) =>
+          notify([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);
+        resize(260);
+        expect(observed.component.slidesPerView()).toBe(5);
+        resize(600);
+        expect(observed.component.slidesPerView()).toBe(7);
+
+        observed.fixture.destroy();
+        expect(disconnect).toHaveBeenCalled();
+      } finally {
+        globalThis.ResizeObserver = original;
+      }
     });
 
     it('arrow buttons expose a 48dp hit area', () => {

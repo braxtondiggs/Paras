@@ -25,8 +25,8 @@
     <app-swiper-container
       #swiper
       [initialSlide]="6"
-      [slidesPerView]="7"
-      [spaceBetween]="4"
+      [slidesPerView]="slidesPerView()"
+      [spaceBetween]="spaceBetween"
       [centeredSlides]="true"
       (slideChange)="onSlideChange()"
       class="swiper"
