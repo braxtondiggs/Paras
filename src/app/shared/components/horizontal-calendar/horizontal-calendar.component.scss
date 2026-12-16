@@ -47,6 +47,11 @@ ion-item {
   &:active {
     transform: translateY(0);
   }
+
+  // Partially visible neighbours (outside active ± 3) can't be tapped; see isInView()
+  &.is-offscreen {
+    pointer-events: none;
+  }
 }
 
 .calendar-swiper-container {
@@ -56,8 +61,13 @@ ion-item {
 
   .swiper {
     margin: 0 30px;
+    // Clip the strip so no sliver of a neighbouring day is laid out past its edges
+    overflow: hidden;
   }
 
+  // The 48x48 hit area is set in the template (touchTargetSize). With no padding the icon keeps its
+  // size; the arrows sit in the page's 16px side padding so the larger box stays on screen and clear
+  // of the day strip, with the icon within a few px of where it was
   ion-button {
     margin: 0;
     position: absolute;
@@ -68,11 +78,11 @@ ion-item {
     --opacity: 0.8;
 
     &.start {
-      left: -10px;
+      left: -16px;
     }
 
     &.end {
-      right: -10px;
+      right: -16px;
     }
   }
 }
@@ -82,7 +92,7 @@ ion-item {
   border-radius: 8px;
   border: 1px solid $card-border;
   display: flex;
-  height: 45px;
+  height: 48px;
   overflow: hidden;
   transition:
     background-color 0.2s ease,
