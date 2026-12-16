@@ -1,0 +1,60 @@
+name: Schedule check
+
+# Nightly feed health check (#155): feed/<today> and feed/<tomorrow> (New York) must exist (Sundays never do),
+# have a matching `date` and non-empty `text`, and today's doc must have been rewritten by the 4-hourly sync in
+# the last 12h. Any problem posts one high-priority alert to NOTIFY_WEBHOOK; a healthy run posts nothing.
+# Scheduled runs only fire from the default branch (master); use "Run workflow" to check from any branch.
+
+on:
+  schedule:
+    - cron: '30 11 * * *' # UTC: 6:30 EST / 7:30 EDT, before or around the 7 AM ET notification run
+  workflow_dispatch:
+
+concurrency:
+  group: schedule-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container:
+      image: node:22-bookworm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install firebase-admin
+        run: cd functions && npm ci --no-audit --no-fund
+
+      - name: Check today's and tomorrow's feed docs
+        env:
+          # Read-only service account (Cloud Datastore Viewer only); see DEPLOYMENT.md "Monitoring"
+          FIRESTORE_READER_SA: ${{ secrets.FIRESTORE_READER_SA }}
+          NOTIFY_WEBHOOK: ${{ secrets.NOTIFY_WEBHOOK }}
+          NOTIFY_FORMAT: ${{ vars.NOTIFY_FORMAT }}
+          NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }} # optional: ntfy access token (Bearer)
+        run: |
+          export RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -z "$FIRESTORE_READER_SA" ]; then
+            echo "FIRESTORE_READER_SA secret is not set, so the nightly feed check did not run. See DEPLOYMENT.md (Monitoring)." > /tmp/schedule-check-reason
+            echo "::error::$(cat /tmp/schedule-check-reason)"
+            exit 1
+          fi
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/reader-sa.json"
+          printf '%s' "$FIRESTORE_READER_SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          node functions/scripts/check-schedule.js
+
+      - name: Alert if the check died before it could
+        if: failure()
+        env:
+          NOTIFY_WEBHOOK: ${{ secrets.NOTIFY_WEBHOOK }}
+          NOTIFY_FORMAT: ${{ vars.NOTIFY_FORMAT }}
+          NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
+        run: |
+          [ -e /tmp/schedule-check-notified ] && exit 0 # the script already sent a specific alert
+          export RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          reason=$(cat /tmp/schedule-check-reason 2>/dev/null || echo "The nightly feed check failed before reporting a reason (npm install, credentials or crash).")
+          node functions/scripts/check-schedule.js --alert "Paras: schedule check failed" "$reason $RUN_URL"
