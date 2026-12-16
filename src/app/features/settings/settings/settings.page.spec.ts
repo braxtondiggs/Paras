@@ -1,7 +1,6 @@
 import { EnvironmentInjector } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
 import { createComponentFactory, type Spectator } from '@ngneat/spectator/jest';
-import { beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { NavController } from '@ionic/angular';
 import { AlertController, LoadingController, Platform, ToastController } from '@ionic/angular/standalone';
@@ -9,7 +8,7 @@ import { AlertController, LoadingController, Platform, ToastController } from '@
 import { Analytics, logEvent, setUserProperties } from '@angular/fire/analytics';
 import { LaunchReview } from '@awesome-cordova-plugins/launch-review/ngx';
 import { Preferences } from '@capacitor/preferences';
-import { AuthService, SettingsService } from '@core/services';
+import { AuthService, PurchaseService, SettingsService } from '@core/services';
 import type { Setting } from '@core/types/firestore.types';
 import { EmailComposer } from 'capacitor-email-composer';
 
@@ -54,7 +53,7 @@ describe('SettingsPage', () => {
   let toastController: { create: jest.Mock };
   let loadingController: { create: jest.Mock };
   let platformMock: Platform;
-  let purchaseChain: { approved: jest.Mock; verified: jest.Mock };
+  let purchaseService: { start: jest.Mock; orderDonation: jest.Mock };
 
   const overlayFactory = () => ({
     present: jest.fn(async () => undefined),
@@ -99,35 +98,13 @@ describe('SettingsPage', () => {
     ]
   });
 
-  beforeAll(() => {
-    const storeMock = {
-      register: jest.fn().mockReturnThis(),
-      when: jest.fn().mockReturnValue({
-        approved: jest.fn().mockReturnValue({
-          verified: jest.fn().mockReturnValue(undefined)
-        })
-      }),
-      initialize: jest.fn(),
-      off: jest.fn(),
-      get: jest.fn().mockReturnValue({
-        getOffer: jest.fn().mockReturnValue({ order: jest.fn() })
-      })
-    };
-
-    (globalThis as any).CdvPurchase = {
-      Platform: { GOOGLE_PLAY: 'google_play' },
-      ProductType: { CONSUMABLE: 'consumable' },
-      store: storeMock
-    };
-  });
-
   beforeEach(async () => {
     jest.clearAllMocks();
 
-    purchaseChain = { approved: jest.fn(), verified: jest.fn() };
-    purchaseChain.approved.mockReturnValue(purchaseChain);
-    purchaseChain.verified.mockReturnValue(purchaseChain);
-    (globalThis as any).CdvPurchase.store.when.mockReturnValue(purchaseChain);
+    purchaseService = {
+      start: jest.fn(async () => undefined),
+      orderDonation: jest.fn(async () => true)
+    };
 
     platformMock = {
       is: jest.fn().mockReturnValue(false),
@@ -157,6 +134,7 @@ describe('SettingsPage', () => {
       providers: [
         { provide: SettingsService, useValue: settingsService },
         { provide: AuthService, useValue: authService },
+        { provide: PurchaseService, useValue: purchaseService },
         { provide: Platform, useValue: platformMock },
         { provide: AlertController, useValue: alertController },
         { provide: NavController, useValue: {} },
@@ -451,53 +429,62 @@ describe('SettingsPage', () => {
     windowOpenSpy.mockRestore();
   });
 
-  it('invokes donation purchase flow', () => {
-    const store = (globalThis as any).CdvPurchase.store;
-    const orderSpy = jest.fn();
-    const getOfferSpy = jest.fn().mockReturnValue({ order: orderSpy });
-    store.get.mockReturnValueOnce({ getOffer: getOfferSpy } as any);
-    spectator.component.store.set(store);
+  it('orders the donation through PurchaseService when the user accepts the donate prompt', async () => {
+    await spectator.component.donate();
 
-    (spectator.component as unknown as { handleDonation: () => void }).handleDonation();
+    const config = alertController.create.mock.calls[alertController.create.mock.calls.length - 1]?.[0] as any;
+    expect(config.header).toBe('Support Development');
+    const acceptButton = config.buttons.find((button: any) => button.text === 'Yes, Please');
+    acceptButton.handler();
 
-    expect(store.get).toHaveBeenCalledWith('donation_99', 'google_play');
-    expect(getOfferSpy).toHaveBeenCalled();
-    expect(orderSpy).toHaveBeenCalled();
+    expect(purchaseService.orderDonation).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(logEvent)).toHaveBeenCalledWith(expect.any(Object), 'custom_event', { action: 'donate' });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(toastController.create).not.toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Donations are unavailable right now, please try again later.' })
+    );
   });
 
-  it('unregisters purchase callbacks on destroy', () => {
-    const store = (globalThis as any).CdvPurchase.store;
-    const onApproved = purchaseChain.approved.mock.calls[0][0];
-    const onVerified = purchaseChain.verified.mock.calls[0][0];
-    expect(onApproved).toEqual(expect.any(Function));
-    expect(onVerified).toEqual(expect.any(Function));
-    expect(store.off).not.toHaveBeenCalled();
+  it.each([
+    ['cannot be ordered', () => purchaseService.orderDonation.mockImplementationOnce(async () => false)],
+    [
+      'fails to order',
+      () =>
+        purchaseService.orderDonation.mockImplementationOnce(async () => {
+          throw new Error('store failed');
+        })
+    ]
+  ])('tells the user when the donation %s', async (_name, arrange) => {
+    arrange();
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await spectator.component.donate();
 
+    const config = alertController.create.mock.calls[alertController.create.mock.calls.length - 1]?.[0] as any;
+    const acceptButton = config.buttons.find((button: any) => button.text === 'Yes, Please');
+    expect(acceptButton.handler()).toBeUndefined();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(toastController.create).toHaveBeenCalledWith({
+      message: 'Donations are unavailable right now, please try again later.',
+      duration: 3000,
+      color: 'danger'
+    });
+    consoleSpy.mockRestore();
+  });
+
+  it('does not order a donation when the user declines the donate prompt', async () => {
+    await spectator.component.donate();
+
+    const config = alertController.create.mock.calls[alertController.create.mock.calls.length - 1]?.[0] as any;
+    const declineButton = config.buttons.find((button: any) => button.text === 'No, Thanks');
+    expect(declineButton.handler).toBeUndefined();
+    expect(purchaseService.orderDonation).not.toHaveBeenCalled();
+  });
+
+  it('leaves starting the purchase store to AppComponent', () => {
     spectator.fixture.destroy();
 
-    expect(store.off).toHaveBeenCalledTimes(2);
-    expect(store.off).toHaveBeenCalledWith(onApproved);
-    expect(store.off).toHaveBeenCalledWith(onVerified);
-  });
-
-  it('does not register purchase callbacks when destroyed before the platform is ready', async () => {
-    const store = (globalThis as any).CdvPurchase.store;
-    let resolveReady!: () => void;
-    const ready = new Promise<void>(resolve => (resolveReady = resolve));
-    jest.mocked(platformMock.ready).mockReturnValueOnce(ready as any);
-    store.when.mockClear();
-    store.register.mockClear();
-    store.initialize.mockClear();
-
-    const fixture = TestBed.createComponent(SettingsPage);
-    fixture.destroy();
-    resolveReady();
-    await ready;
-
-    expect(fixture.componentInstance.store()).toBeUndefined();
-    expect(store.register).not.toHaveBeenCalled();
-    expect(store.when).not.toHaveBeenCalled();
-    expect(store.initialize).not.toHaveBeenCalled();
+    expect(purchaseService.start).not.toHaveBeenCalled();
   });
 
   it('opens time picker and forwards selection to today change handler', async () => {

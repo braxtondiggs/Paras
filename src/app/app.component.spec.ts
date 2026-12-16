@@ -3,7 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { Analytics, setUserProperties } from '@angular/fire/analytics';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, Router } from '@angular/router';
-import { SettingsService, ThemeService } from '@core/services';
+import { PurchaseService, SettingsService, ThemeService } from '@core/services';
 import { AlertController, Platform } from '@ionic/angular/standalone';
 import { createComponentFactory, type Spectator } from '@ngneat/spectator/jest';
 import { Subject } from 'rxjs';
@@ -121,6 +121,10 @@ describe('AppComponent', () => {
     saveToken: jest.fn().mockResolvedValue({ success: true })
   };
 
+  const mockPurchaseService = {
+    start: jest.fn().mockResolvedValue(undefined)
+  };
+
   const createComponent = createComponentFactory({
     component: AppComponent,
     providers: [
@@ -151,6 +155,10 @@ describe('AppComponent', () => {
       {
         provide: SettingsService,
         useValue: mockSettingsService
+      },
+      {
+        provide: PurchaseService,
+        useValue: mockPurchaseService
       }
     ],
     shallow: true
@@ -185,6 +193,7 @@ describe('AppComponent', () => {
     mockPushNotifications.addListener.mockClear().mockResolvedValue({ remove: jest.fn() });
     mockSetUserProperties.mockClear();
     mockSettingsService.saveToken.mockReset().mockResolvedValue({ success: true });
+    mockPurchaseService.start.mockReset().mockResolvedValue(undefined);
 
     // Clear localStorage
     localStorage.clear();
@@ -244,6 +253,22 @@ describe('AppComponent', () => {
 
       expect(mockPlatform.ready).toHaveBeenCalled();
       expect(component.isAppReady()).toBe(true);
+    });
+
+    it('starts the purchase store once the platform is ready', async () => {
+      let resolveReady!: (value: string) => void;
+      mockPlatform.ready.mockReturnValueOnce(new Promise<string>(resolve => (resolveReady = resolve)));
+      // Creating the component already ran ngOnInit once; let that run settle before counting.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      mockPurchaseService.start.mockClear();
+
+      const pending = (component as any).initializeApp();
+      expect(mockPurchaseService.start).not.toHaveBeenCalled();
+
+      resolveReady('dom');
+      await pending;
+
+      expect(mockPurchaseService.start).toHaveBeenCalledTimes(1);
     });
 
     it('should return early if not on cordova platform', async () => {

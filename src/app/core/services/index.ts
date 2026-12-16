@@ -8,3 +8,4 @@ export { LoggerService } from './logger.service';
 export { DEFAULT_SETTINGS, SettingsService } from './settings.service';
 export { ThemeService } from './theme.service';
 export type { SettingsUpdate } from './settings.service';
+export { DONATION_PRODUCT_ID, PurchaseService } from './purchase.service';

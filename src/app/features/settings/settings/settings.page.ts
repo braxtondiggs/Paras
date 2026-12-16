@@ -40,12 +40,11 @@ import { heart, informationCircle, moon, thumbsUp } from 'ionicons/icons';
 import { Analytics, logEvent, setUserProperties } from '@angular/fire/analytics';
 
 import { LaunchReview } from '@awesome-cordova-plugins/launch-review/ngx';
-import { AuthService, SettingsService, ThemeService, type Setting } from '@core/services';
+import { AuthService, PurchaseService, SettingsService, ThemeService, type Setting } from '@core/services';
 import type { NotificationTime } from '@core/types/firestore.types';
 
 import { EmailComposer } from 'capacitor-email-composer';
 
-import 'cordova-plugin-purchase';
 import dayjs, { Dayjs } from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import objectSupport from 'dayjs/plugin/objectSupport';
@@ -91,6 +90,7 @@ export class SettingsPage implements OnInit {
   private readonly toast = inject(ToastController);
   private readonly injector = inject(EnvironmentInjector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly purchaseService = inject(PurchaseService);
 
   // Signal-based reactive state
   readonly settings = signal<Omit<Setting, 'id'>>({
@@ -106,11 +106,8 @@ export class SettingsPage implements OnInit {
   readonly settingsForm: FormGroup = this.fb.group(this.settings());
   readonly isLoading = signal(true);
   readonly isiOS = signal(this.platform.is('ios'));
-  readonly store = signal<CdvPurchase.Store | undefined>(undefined);
-  readonly product = signal<CdvPurchase.Product | undefined>(undefined);
 
   // Constants
-  private readonly purchasePlatform = CdvPurchase.Platform.GOOGLE_PLAY;
   private readonly format = 'H:mm';
 
   readonly todayOptions: readonly { value: NotificationTime; label: string }[] = [
@@ -141,7 +138,6 @@ export class SettingsPage implements OnInit {
   constructor() {
     this.initializeDayjs();
     this.initializeIcons();
-    this.initializePurchaseStore();
   }
 
   async ngOnInit() {
@@ -184,42 +180,6 @@ export class SettingsPage implements OnInit {
   private initializeIcons(): void {
     addIcons({ heart, thumbsUp, informationCircle, moon });
   }
-
-  private initializePurchaseStore(): void {
-    let destroyed = false;
-
-    this.platform.ready().then(() => {
-      // The page can be destroyed before the platform is ready; registering then would leak the callbacks.
-      if (destroyed) return;
-
-      this.store.set(CdvPurchase.store);
-
-      this.store()?.register({
-        id: 'donation_99',
-        type: CdvPurchase.ProductType.CONSUMABLE,
-        platform: this.purchasePlatform
-      });
-
-      this.store()?.when().approved(this.onApproved).verified(this.onVerified);
-
-      this.store()?.initialize([this.purchasePlatform]);
-    });
-
-    this.destroyRef.onDestroy(() => {
-      destroyed = true;
-      this.store()?.off(this.onApproved);
-      this.store()?.off(this.onVerified);
-    });
-  }
-
-  private readonly onApproved = (transaction: CdvPurchase.Transaction): void => {
-    transaction.verify();
-  };
-
-  private readonly onVerified = async (receipt: CdvPurchase.VerifiedReceipt): Promise<void> => {
-    receipt.finish();
-    await this.showToast('Your support is always appreciated!', 10000);
-  };
 
   private async loadSettings(): Promise<void> {
     const loading = await this.loading.create();
@@ -388,7 +348,8 @@ export class SettingsPage implements OnInit {
         },
         {
           text: 'Yes, Please',
-          handler: () => this.handleDonation()
+          // Not returned: the alert would stay open while the store loads.
+          handler: () => void this.handleDonation()
         }
       ]
     });
@@ -411,9 +372,15 @@ export class SettingsPage implements OnInit {
     }
   }
 
-  private handleDonation(): void {
-    this.product.set(this.store()?.get('donation_99', this.purchasePlatform));
-    this.product()?.getOffer()?.order();
+  private async handleDonation(): Promise<void> {
+    // PurchaseService (started by AppComponent) owns the approved/verified handlers, so the purchase still
+    // finishes if the user leaves Settings before the store approves it.
+    try {
+      if (await this.purchaseService.orderDonation()) return;
+    } catch (error) {
+      console.error('Failed to order the donation:', error);
+    }
+    await this.showToast('Donations are unavailable right now, please try again later.', 3000, 'danger');
   }
 
   private async showTimeValidationAlert(maxTime: Dayjs): Promise<void> {

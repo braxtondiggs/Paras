@@ -14,7 +14,7 @@ import { Preferences } from '@capacitor/preferences';
 import { PushNotifications, Token } from '@capacitor/push-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { AlertController, IonApp, IonRouterOutlet, Platform } from '@ionic/angular/standalone';
-import { SettingsService, ThemeService } from '@core/services';
+import { PurchaseService, SettingsService, ThemeService } from '@core/services';
 import { filter, race, take, timer } from 'rxjs';
 import { register } from 'swiper/element';
 
@@ -35,6 +35,7 @@ export class AppComponent implements OnInit {
   private readonly analytics = inject(Analytics);
   private readonly alert = inject(AlertController);
   private readonly platform = inject(Platform);
+  private readonly purchaseService = inject(PurchaseService);
   private readonly router = inject(Router);
   private readonly settingsService = inject(SettingsService);
   private readonly themeService = inject(ThemeService);
@@ -58,6 +59,9 @@ export class AppComponent implements OnInit {
   private async initializeApp() {
     await this.platform.ready();
     this.isAppReady.set(true);
+
+    // Once per session and app-wide, so a donation approved after the user leaves Settings is still finished.
+    void this.purchaseService.start();
 
     if (!this.platform.is('cordova')) return;
 
