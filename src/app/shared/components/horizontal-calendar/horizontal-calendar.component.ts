@@ -1,6 +1,5 @@
 import { DatePipe, NgClass } from '@angular/common';
 import {
-  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -38,19 +37,8 @@ interface SwiperInstance {
   update(): void;
 }
 
-/** Minimum touch target (dp) for every interactive control in the strip, per Android's guideline */
-const TOUCH_TARGET_SIZE = 48;
-
-/**
- * Most slides of at least `minSlideWidth` that fit in `stripWidth` (with `gap` between them), capped at
- * `maxSlides` and rounded down to an odd count so the centred active day has as many days on each side.
- * An unmeasured strip (width 0) keeps `maxSlides`.
- */
-export function fitSlidesPerView(stripWidth: number, maxSlides: number, gap: number, minSlideWidth: number): number {
-  if (!(stripWidth > 0)) return maxSlides;
-  const fit = Math.min(maxSlides, Math.floor((stripWidth + gap) / (minSlideWidth + gap)));
-  return Math.max(1, fit % 2 === 0 ? fit - 1 : fit);
-}
+/** Slides fully visible on each side of the centred active day (7 per view → 3) */
+const VISIBLE_HALF_WINDOW = Math.floor(CALENDAR_CONFIG.SLIDES_PER_VIEW / 2);
 
 @Component({
   standalone: true,
@@ -106,18 +94,7 @@ export class HorizontalCalendarComponent implements OnInit {
   readonly canNavigate = computed(() => !this.isLoading() && !this.isSliding());
 
   /** Minimum hit area (dp) for the arrow buttons, per Android's touch target guideline */
-  readonly touchTargetSize = TOUCH_TARGET_SIZE;
-
-  readonly spaceBetween = CALENDAR_CONFIG.SPACE_BETWEEN;
-
-  /**
-   * Days shown at once: up to SLIDES_PER_VIEW, fewer when the strip is too narrow for each day button to be
-   * 48dp wide (5 on most phones). Updated from the strip's measured width; see observeStripWidth().
-   */
-  readonly slidesPerView = signal<number>(CALENDAR_CONFIG.SLIDES_PER_VIEW);
-
-  /** Slides fully visible on each side of the centred active day (7 per view → 3, 5 → 2) */
-  private readonly visibleHalfWindow = computed(() => Math.floor(this.slidesPerView() / 2));
+  readonly touchTargetSize = 48;
 
   /** Index of the active day in `items`; the swiper keeps it centred */
   private readonly activeIndex = computed(() => {
@@ -126,13 +103,13 @@ export class HorizontalCalendarComponent implements OnInit {
   });
 
   /**
-   * Whether the day at `index` is one of the fully visible slides (active ± visibleHalfWindow). Partially visible
+   * Whether the day at `index` is one of the fully visible slides (active ± 3). Partially visible
    * neighbours are taken out of the tab order and the accessibility tree so they aren't reported as
    * undersized touch targets. With no active day yet, every day stays interactive.
    */
   public readonly isInView = (index: number): boolean => {
     const activeIndex = this.activeIndex();
-    return activeIndex < 0 || Math.abs(index - activeIndex) <= this.visibleHalfWindow();
+    return activeIndex < 0 || Math.abs(index - activeIndex) <= VISIBLE_HALF_WINDOW;
   };
 
   // Day cell helpers used by the template; the date/feed logic lives in calendar.utils.ts
@@ -152,8 +129,6 @@ export class HorizontalCalendarComponent implements OnInit {
 
     // Extend dayjs with plugins once (calendar.utils registers isSameOrBefore)
     dayjs.extend(advancedFormat);
-
-    afterNextRender(() => this.observeStripWidth());
 
     // Set up reactive effect for data loading
     effect(() => {
@@ -208,29 +183,6 @@ export class HorizontalCalendarComponent implements OnInit {
 
     // Load initial data
     await this.loadData();
-  }
-
-  /**
-   * Fit the number of visible days to the strip's width whenever it is laid out or resized
-   */
-  private observeStripWidth(): void {
-    const strip = this.swiper?.nativeElement;
-    if (!strip || typeof ResizeObserver === 'undefined') return;
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) this.updateSlidesPerView(entry.contentRect.width);
-    });
-    observer.observe(strip);
-    this.destroyRef.onDestroy(() => observer.disconnect());
-  }
-
-  /**
-   * Set how many days the strip shows for a strip `width` (px), keeping each day button at least 48dp wide
-   */
-  public updateSlidesPerView(width: number): void {
-    this.slidesPerView.set(
-      fitSlidesPerView(width, CALENDAR_CONFIG.SLIDES_PER_VIEW, CALENDAR_CONFIG.SPACE_BETWEEN, TOUCH_TARGET_SIZE)
-    );
   }
 
   /**
