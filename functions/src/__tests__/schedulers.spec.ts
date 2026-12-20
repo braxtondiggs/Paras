@@ -1,6 +1,6 @@
 import { ScheduledEvent } from 'firebase-functions/v2/scheduler';
 
-import { getNotificationsToday, getNotificationsTomorrow } from '../schedulers';
+import { getASPMonthScheduled, getNotificationsToday, getNotificationsTomorrow } from '../schedulers';
 import { NotificationService } from '../services/notification.service';
 
 jest.mock('../config/firebase', () => ({ getDb: () => ({}) }));
@@ -40,6 +40,12 @@ describe('getNotificationsToday', () => {
     await getNotificationsToday.run(event('2026-10-19T17:00:00Z'));
 
     expect(sendNotifications).not.toHaveBeenCalled();
+  });
+});
+
+describe('getASPMonthScheduled', () => {
+  it('allows 300 s for the 14 rate-limited monthly requests', () => {
+    expect(getASPMonthScheduled.__endpoint.timeoutSeconds).toBe(300);
   });
 });
 

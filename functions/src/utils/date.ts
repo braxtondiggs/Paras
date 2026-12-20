@@ -33,22 +33,20 @@ export function parseASPDate(dateId: string): Date {
 }
 
 /**
- * Generate date ranges for monthly ASP data fetching
+ * Generate date ranges for monthly ASP data fetching: one range per calendar month,
+ * from the current month through the 13th month after it. The NYC calendar API returns
+ * at most ~45 days per request, so a range must not span more than one month.
  */
 export function generateMonthlyDateRanges(): DateRange[] {
-  return Array.from({ length: 7 }, (_, i) => {
-    const start = dayjs()
-      .add(i * 2, 'month')
-      .startOf('month')
-      .format('YYYY-MM-DD');
+  const firstMonth = dayjs().startOf('month');
 
-    const end = dayjs(start)
-      .add(2, 'month')
-      .subtract(1, 'day')
-      .endOf('month')
-      .format('YYYY-MM-DD');
+  return Array.from({ length: 14 }, (_, i) => {
+    const month = firstMonth.add(i, 'month');
 
-    return { start, end };
+    return {
+      start: month.format('YYYY-MM-DD'),
+      end: month.endOf('month').format('YYYY-MM-DD')
+    };
   });
 }
 

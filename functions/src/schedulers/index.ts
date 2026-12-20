@@ -33,6 +33,8 @@ export const getASPDataScheduled = onSchedule(
 export const getASPMonthScheduled = onSchedule(
   {
     ...createScheduleOptions(SCHEDULES.ASP_MONTH_SYNC),
+    // 14 monthly requests with API_RATE_LIMIT_DELAY between them take ~75 s, over the 60 s default
+    timeoutSeconds: 300,
     secrets: [aspApiKey]
   },
   async () => {

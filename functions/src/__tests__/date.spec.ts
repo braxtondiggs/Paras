@@ -1,7 +1,9 @@
 import { execFileSync } from 'child_process';
 import path from 'path';
 
-import { parseASPDate } from '../utils/date';
+import dayjs from 'dayjs';
+
+import { generateMonthlyDateRanges, parseASPDate } from '../utils/date';
 
 const DATE_MODULE = path.resolve(__dirname, '../utils/date.ts');
 
@@ -51,4 +53,42 @@ describe('parseASPDate', () => {
     expect(result.offset).toBe(expectedOffset);
     expect(result.dates).toEqual(['2026-10-15T05:00:00.000Z', '2026-01-15T05:00:00.000Z']);
   }, 20000);
+});
+
+describe('generateMonthlyDateRanges', () => {
+  afterEach(() => jest.useRealTimers());
+
+  const rangesAt = (now: string) => {
+    jest.useFakeTimers({ now: new Date(now) });
+    return generateMonthlyDateRanges();
+  };
+
+  it('returns one range per calendar month from the current month through the 13th month after it', () => {
+    const ranges = rangesAt('2026-12-16T15:00:00Z');
+
+    expect(ranges).toHaveLength(14);
+    expect(ranges[0]).toEqual({ start: '2026-12-01', end: '2026-12-31' });
+    expect(ranges[1]).toEqual({ start: '2027-01-01', end: '2027-01-31' });
+    expect(ranges[13]).toEqual({ start: '2028-01-01', end: '2028-01-31' });
+  });
+
+  it.each(['2026-12-16T15:00:00Z', '2027-12-15T15:00:00Z', '2027-01-31T15:00:00Z'])(
+    'covers each month without gaps or overlaps (%s)',
+    (now) => {
+      const ranges = rangesAt(now);
+
+      ranges.forEach(({ start, end }) => {
+        expect(dayjs(start).date()).toBe(1);
+        expect(end).toBe(dayjs(start).endOf('month').format('YYYY-MM-DD'));
+        expect(dayjs(end).diff(dayjs(start), 'day') + 1).toBeLessThanOrEqual(31);
+      });
+      ranges.slice(1).forEach(({ start }, i) => {
+        expect(start).toBe(dayjs(ranges[i]?.end).add(1, 'day').format('YYYY-MM-DD'));
+      });
+    }
+  );
+
+  it('ends February on the 29th in a leap year', () => {
+    expect(rangesAt('2027-12-15T15:00:00Z')).toContainEqual({ start: '2028-02-01', end: '2028-02-29' });
+  });
 });
