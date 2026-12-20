@@ -37,6 +37,9 @@ interface SwiperInstance {
   update(): void;
 }
 
+/** Slides fully visible on each side of the centred active day (7 per view → 3) */
+const VISIBLE_HALF_WINDOW = Math.floor(CALENDAR_CONFIG.SLIDES_PER_VIEW / 2);
+
 @Component({
   standalone: true,
   imports: [
@@ -89,6 +92,25 @@ export class HorizontalCalendarComponent implements OnInit {
   readonly hasError = computed(() => !!this.error());
   readonly hasFeeds = computed(() => this.feeds().length > 0);
   readonly canNavigate = computed(() => !this.isLoading() && !this.isSliding());
+
+  /** Minimum hit area (dp) for the arrow buttons, per Android's touch target guideline */
+  readonly touchTargetSize = 48;
+
+  /** Index of the active day in `items`; the swiper keeps it centred */
+  private readonly activeIndex = computed(() => {
+    const activeText = this.active()?.text;
+    return this.items().findIndex(item => item.text === activeText);
+  });
+
+  /**
+   * Whether the day at `index` is one of the fully visible slides (active ± 3). Partially visible
+   * neighbours are taken out of the tab order and the accessibility tree so they aren't reported as
+   * undersized touch targets. With no active day yet, every day stays interactive.
+   */
+  public readonly isInView = (index: number): boolean => {
+    const activeIndex = this.activeIndex();
+    return activeIndex < 0 || Math.abs(index - activeIndex) <= VISIBLE_HALF_WINDOW;
+  };
 
   // Day cell helpers used by the template; the date/feed logic lives in calendar.utils.ts
   public readonly hasNotice = (calendar: Calendar, feeds: Feed[] | undefined): boolean =>

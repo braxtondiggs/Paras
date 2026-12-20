@@ -313,7 +313,47 @@ describe('HorizontalCalendarComponent', () => {
         expect(cell.tagName).toBe('BUTTON');
         expect(cell.getAttribute('type')).toBe('button');
         expect(cell.getAttribute('role')).toBeNull();
-        expect(cell.getAttribute('tabindex')).toBeNull();
+        // All three days are within the visible window, so each stays in the natural tab order
+        expect(cell.getAttribute('tabindex')).toBe('0');
+        expect(cell.getAttribute('aria-hidden')).toBeNull();
+      });
+    });
+
+    it('hides off-screen day buttons from focus and accessibility', () => {
+      const items = buildCalendarRange(5, 5);
+      component.items.set(items);
+      component.active.set(items[5]);
+      component.isLoading.set(false);
+      fixture.detectChanges();
+
+      const stateOf = () =>
+        spectator
+          .queryAll<HTMLButtonElement>('button.calendar-day')
+          .map(cell => [
+            cell.getAttribute('tabindex'),
+            cell.getAttribute('aria-hidden'),
+            cell.classList.contains('is-offscreen')
+          ]);
+      const visible = ['0', null, false];
+      const hidden = ['-1', 'true', true];
+
+      // Seven slides per view centred on index 5 → indices 2..8 are fully visible
+      expect(stateOf()).toEqual([hidden, hidden, ...Array(7).fill(visible), hidden, hidden]);
+
+      // Moving the active day (as onSlideChange does) shifts the window and restores the buttons it reaches
+      component.active.set(items[8]);
+      fixture.detectChanges();
+      expect(stateOf()).toEqual([...Array(5).fill(hidden), ...Array(6).fill(visible)]);
+    });
+
+    it('arrow buttons expose a 48dp hit area', () => {
+      setupDayCells();
+
+      // Ionic moves aria-label onto its inner native button, so pick the arrows by position class
+      const arrows = ['end', 'start'].map(side => spectator.query<HTMLElement>(`ion-button.action-btn.${side}`));
+      arrows.forEach(arrow => {
+        expect(arrow?.style.minWidth).toBe('48px');
+        expect(arrow?.style.minHeight).toBe('48px');
       });
     });
 

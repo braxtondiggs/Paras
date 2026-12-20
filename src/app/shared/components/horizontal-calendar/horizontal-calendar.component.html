@@ -38,9 +38,12 @@
             [ngClass]="{
               'has-notice': hasNotice(item, feeds()),
               'is-active': isSelected(item),
-              'is-today': isToday(item)
+              'is-today': isToday(item),
+              'is-offscreen': !isInView(i)
             }"
             (click)="slideTo(i)"
+            [attr.tabindex]="isInView(i) ? 0 : -1"
+            [attr.aria-hidden]="isInView(i) ? null : true"
             [attr.aria-label]="dayLabel(item)"
             [attr.aria-pressed]="isSelected(item)"
             class="ion-activatable ripple-parent calendar-day"
@@ -64,6 +67,8 @@
       (click)="slideNext()"
       [disabled]="!canNavigate()"
       aria-label="Next dates"
+      [style.min-width.px]="touchTargetSize"
+      [style.min-height.px]="touchTargetSize"
     >
       <ion-icon slot="icon-only" name="arrow-forward"></ion-icon>
     </ion-button>
@@ -74,6 +79,8 @@
       (click)="slidePrev()"
       [disabled]="!canNavigate()"
       aria-label="Previous dates"
+      [style.min-width.px]="touchTargetSize"
+      [style.min-height.px]="touchTargetSize"
     >
       <ion-icon slot="icon-only" name="arrow-back"></ion-icon>
     </ion-button>
